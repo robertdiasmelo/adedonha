@@ -13,13 +13,23 @@ export default function LetterRitual({
   totalRounds,
   usedLetters,
   onDone,
+  auto = false,
+  autoMs = 4600,
 }: {
   letter: string;
   roundIndex: number;
   totalRounds: number;
   usedLetters: string[];
   onDone: () => void;
+  auto?: boolean;
+  autoMs?: number;
 }) {
+  useEffect(() => {
+    if (!auto) return;
+    const t = window.setTimeout(onDone, autoMs);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
   const [cur, setCur] = useState("?");
   const [landed, setLanded] = useState(false);
   const [syl, setSyl] = useState(0);
@@ -91,9 +101,15 @@ export default function LetterRitual({
               valendo <span className="text-lowercase text-ink/60">—</span> só vale palavra com{" "}
               <span className="rounded-md bg-sun px-2 font-display text-inkdeep">{letter}</span>!
             </p>
-            <Btn color="ink" big onClick={onDone} autoFocus>
-              <IconBolt size={20} className="text-sun" /> Começar!
-            </Btn>
+            {auto ? (
+              <p className="anim-blink font-display text-xl tracking-wide text-ink/60">
+                valendo em instantes…
+              </p>
+            ) : (
+              <Btn color="ink" big onClick={onDone} autoFocus>
+                <IconBolt size={20} className="text-sun" /> Começar!
+              </Btn>
+            )}
             {usedLetters.length > 0 && (
               <p className="text-sm text-ink/50">
                 já saíram:{" "}

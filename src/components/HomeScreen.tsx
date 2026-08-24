@@ -1,218 +1,161 @@
 import React, { useState } from "react";
-import { Ambient, Squiggle, Arrow } from "./Doodles";
-import { LetterTile } from "./ui";
-import { IconRobot, IconUsers, IconSpeaker, IconBolt, IconBook, IconArrowRight, IconCheck } from "./Icons";
+import { Ambient, Squiggle, Star } from "./Doodles";
+import { Btn } from "./ui";
+import {
+  IconArrowRight,
+  IconBook,
+  IconBolt,
+  IconCrown,
+  IconDice,
+  IconRobot,
+  IconSpeaker,
+  IconUsers,
+} from "./Icons";
 import { sfx } from "../game/audio";
 import { Mode } from "../game/types";
+import { Profile } from "../net/net";
 
-const TITLE = "ADEDONHA".split("");
-const TITLE_COLORS = ["bg-sun", "bg-stopred", "bg-lineblue", "bg-leaf", "bg-berry", "bg-sea", "bg-sun", "bg-stopred"];
+const CARDS = [
+  { cat: "Nome", word: "Aurora" },
+  { cat: "Animal", word: "Arara" },
+  { cat: "Fruta", word: "Acerola" },
+  { cat: "CEP", word: "Aracaju" },
+  { cat: "Coisa", word: "Abajur" },
+  { cat: "Comida", word: "Arroz" },
+];
 
 export default function HomeScreen({
   onPlay,
+  onOnline,
+  profile,
   muted,
   onToggleMute,
 }: {
   onPlay: (mode: Mode) => void;
+  onOnline: (tab: "create" | "join") => void;
+  profile: Profile;
   muted: boolean;
   onToggleMute: () => void;
 }) {
-  const [showHow, setShowHow] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="relative flex min-h-screen flex-col overflow-hidden">
       <Ambient />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-5 pb-10 pt-5 md:px-10">
-        {/* topo */}
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LetterTile letter="A" size="sm" color="bg-stopred" className="rotate-[-6deg] !text-milk" />
-            <span className="font-display text-lg tracking-wide">jogo de parar</span>
-          </div>
-          <button
-            onClick={() => {
-              onToggleMute();
-              sfx.click();
-            }}
-            className="btn-squish flex h-11 w-11 items-center justify-center rounded-xl border-3 border-ink bg-milk shadow-[3px_4px_0_rgba(37,49,110,0.25)]"
-            aria-label={muted ? "Ativar som" : "Silenciar"}
-            title={muted ? "Ativar som" : "Silenciar"}
-          >
-            <IconSpeaker off={muted} size={20} />
-          </button>
-        </header>
+      <header className="relative z-10 flex items-center justify-between px-5 py-4 md:px-10">
+        <span className="rounded-lg border-2 border-ink bg-sun px-2.5 py-1 font-display text-xs tracking-[0.25em] text-inkdeep">
+          JOGO DO STOP
+        </span>
+        <button
+          onClick={onToggleMute}
+          aria-label="alternar som"
+          className="btn-squish flex h-10 w-10 items-center justify-center rounded-xl border-3 border-ink bg-milk shadow-[3px_3px_0_rgba(37,49,110,0.25)]"
+        >
+          <IconSpeaker off={muted} size={18} />
+        </button>
+      </header>
 
-        {/* conteúdo */}
-        <main className="mt-6 grid flex-1 items-center gap-10 lg:mt-2 lg:grid-cols-[1.05fr_0.95fr]">
-          <section className="anim-rise">
-            <p className="font-hand text-xl font-bold text-stopred">
-              <span className="squiggle-underline">o clássico das folhas de caderno</span>
-            </p>
+      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-5 pb-10 pt-2 text-center md:px-8">
+        <p className="anim-rise font-hand text-2xl font-bold tracking-wide text-stopred">
+          a-de-do-nha!
+        </p>
+        <h1 className="anim-pop mt-1 font-display text-[clamp(3.2rem,10vw,6.5rem)] leading-none tracking-wide text-inkdeep">
+          ADEDONHA
+        </h1>
+        <Squiggle className="anim-rise -mt-1 h-4 w-48 text-stopred" style={{ animationDelay: "200ms" }} />
+        <p className="anim-rise mt-3 max-w-xl font-hand text-xl font-bold leading-snug text-ink/70 md:text-2xl" style={{ animationDelay: "260ms" }}>
+          sorteou a letra, corre pra preencher a folha — e quem terminar primeiro
+          grita <span className="rounded-md bg-stopred px-2 font-display text-lg text-milk">STOP!</span>
+        </p>
 
-            <h1 className="mt-4 flex flex-wrap items-end gap-1.5" aria-label="Adedonha">
-              {TITLE.map((ch, i) => (
+        {/* online em destaque */}
+        <section
+          className="anim-rise mt-8 w-full max-w-3xl rotate-[-0.7deg] rounded-2xl border-4 border-ink bg-ink p-6 text-left text-milk shadow-[8px_9px_0_rgba(22,30,77,0.28)] transition-transform hover:rotate-0 md:p-8"
+          style={{ animationDelay: "320ms" }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 font-display text-sm tracking-[0.2em] text-sun">
+                <IconBolt size={16} /> NOVO · MULTIPLAYER PELA INTERNET
+              </p>
+              <h2 className="mt-1 font-display text-4xl leading-tight md:text-5xl">
+                Jogue online <span className="text-sun">com sua gente</span>
+              </h2>
+              <p className="mt-2 max-w-md font-hand text-lg font-bold leading-snug text-milk/75">
+                você na sua casa, ela na dela: cada um abre o jogo no próprio navegador,
+                um cria a sala e o resto entra com o código. Tudo ao mesmo tempo — e o
+                STOP de um vale pra todo mundo!
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-2.5 sm:w-56">
+              <Btn color="sun" big onClick={() => { sfx.pop(); onOnline("create"); }} className="text-xl">
+                <IconDice size={20} /> Criar sala
+              </Btn>
+              <Btn
+                big
+                onClick={() => { sfx.pop(); onOnline("join"); }}
+                className="border-milk/70 bg-transparent text-milk shadow-none hover:bg-milk/10"
+              >
+                <IconArrowRight size={18} /> Entrar com código
+              </Btn>
+              <p className="flex items-center gap-2 text-[13px] text-milk/55">
                 <span
-                  key={i}
-                  className={`anim-pop inline-flex h-14 w-12 items-center justify-center rounded-xl border-3 border-ink font-display text-4xl text-inkdeep shadow-[3px_4px_0_rgba(22,30,77,0.3)] md:h-20 md:w-[4.2rem] md:text-6xl ${TITLE_COLORS[i]} ${
-                    i % 2 === 0 ? "rotate-[-3deg]" : "rotate-[2.5deg] translate-y-1"
-                  }`}
-                  style={{ animationDelay: `${i * 60}ms` }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-milk/40 font-display text-[11px]"
+                  style={{ backgroundColor: profile.color }}
                 >
-                  {ch}
+                  {(profile.name.trim()[0] ?? "?").toUpperCase()}
                 </span>
-              ))}
-            </h1>
-            <p className="mt-3 font-hand text-2xl font-bold text-ink">
-              (também conhecido como <span className="text-stopred">STOP!</span>)
-            </p>
-
-            <p className="mt-4 max-w-lg text-[17px] leading-relaxed text-ink/80">
-              Sorteia uma letra, preencha <strong>nome, animal, fruta, CEP</strong> e o que mais a
-              mesa pedir — e bata na mesa antes que alguém grite <strong>STOP</strong>. Resposta
-              única vale <strong className="text-leaf">100</strong>, repetida vale{" "}
-              <strong className="text-[#b98a00]">50</strong>, em branco vale{" "}
-              <strong className="text-stopred">0</strong>.
-            </p>
-
-            <div className="mt-7 flex max-w-lg flex-col gap-4">
-              <button
-                onClick={() => {
-                  sfx.pop();
-                  onPlay("solo");
-                }}
-                className="btn-squish sticker group flex items-center gap-4 border-ink p-4 text-left hover:bg-sun/40 md:p-5"
-              >
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-3 border-ink bg-sea text-milk">
-                  <IconRobot size={30} />
-                </span>
-                <span className="flex-1">
-                  <span className="block font-display text-2xl tracking-wide">Contra os Robôs</span>
-                  <span className="block text-[14px] text-ink/70">
-                    1 humano na mesa e até 3 máquinas — que podem gritar STOP na sua cara.
-                  </span>
-                </span>
-                <IconArrowRight size={22} className="shrink-0 transition-transform group-hover:translate-x-1.5" />
-              </button>
-
-              <button
-                onClick={() => {
-                  sfx.pop();
-                  onPlay("party");
-                }}
-                className="btn-squish sticker group flex items-center gap-4 border-ink p-4 text-left hover:bg-lineblue/50 md:p-5"
-              >
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-3 border-ink bg-stopred text-milk">
-                  <IconUsers size={30} />
-                </span>
-                <span className="flex-1">
-                  <span className="block font-display text-2xl tracking-wide">Passa o Aparelho</span>
-                  <span className="block text-[14px] text-ink/70">
-                    2 a 6 amigos no mesmo teclado, cada um com seu tempo. Robôs opcionais na mesa.
-                  </span>
-                </span>
-                <IconArrowRight size={22} className="shrink-0 transition-transform group-hover:translate-x-1.5" />
-              </button>
+                {profile.name.trim() ? `jogando como ${profile.name.trim()}` : "escolha seu nome ao criar/entrar"}
+              </p>
             </div>
+          </div>
+        </section>
 
-            <button
-              onClick={() => {
-                sfx.click();
-                setShowHow((v) => !v);
-              }}
-              className="mt-6 inline-flex items-center gap-2 font-display text-base tracking-wide text-ink/70 underline decoration-stopred decoration-wavy underline-offset-8 transition hover:text-ink"
-            >
-              <IconBook size={18} />
-              {showHow ? "Fechar as regras" : "Como se joga?"}
-            </button>
+        {/* modos locais */}
+        <div className="anim-rise mt-7 flex flex-wrap items-center justify-center gap-3" style={{ animationDelay: "400ms" }}>
+          <Btn color="sea" big onClick={() => { sfx.pop(); onPlay("solo"); }} className="text-xl">
+            <IconRobot size={22} /> Contra os robôs
+          </Btn>
+          <Btn color="leaf" big onClick={() => { sfx.pop(); onPlay("party"); }} className="text-xl">
+            <IconUsers size={22} /> Passa o aparelho
+          </Btn>
+          <button
+            onClick={() => { sfx.click(); setShowGuide((s) => !s); }}
+            className="flex items-center gap-1.5 font-hand text-lg font-bold text-ink/60 underline decoration-stopred decoration-wavy underline-offset-4 transition hover:text-ink"
+          >
+            <IconBook size={18} /> como se joga?
+          </button>
+        </div>
 
-            {showHow && (
-              <div className="anim-pop sticker mt-3 max-w-lg space-y-3 border-ink p-5">
-                {[
-                  ["A letra é sorteada no grito: a-de-do-nha!", "Nada de escolher letra fácil — o alfabeto decide."],
-                  ["Escreva uma palavra por categoria, começando com a letra.", "Vale nome, bicho, fruta, lugar, comida... o que a mesa combinar."],
-                  ["Alguém terminou? STOP! Todo mundo solta a caneta.", "Contra robôs, eles também param a rodada quando acabam."],
-                  ["Única = 100, repetida = 50, em branco = 0.", "Palavra que não começa com a letra não pontua. Sem choro."],
-                ].map(([t, d], i) => (
-                  <div key={i} className="flex gap-3">
-                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun font-display text-sm">
-                      {i + 1}
-                    </span>
-                    <p className="text-[14px] leading-snug">
-                      <strong>{t}</strong> <span className="text-ink/65">{d}</span>
-                    </p>
+        {showGuide && (
+          <div className="sticker anim-rise mt-5 w-full max-w-xl rotate-[0.4deg] p-5 text-left">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ol className="space-y-2 font-hand text-[17px] font-bold text-ink/80">
+                <li><span className="mr-1.5 rounded-md border-2 border-ink bg-sun px-1.5 font-display text-sm text-inkdeep">1</span> A-de-do-nha sorteia uma letra.</li>
+                <li><span className="mr-1.5 rounded-md border-2 border-ink bg-sun px-1.5 font-display text-sm text-inkdeep">2</span> Preencha cada categoria com palavra que começa com ela.</li>
+                <li><span className="mr-1.5 rounded-md border-2 border-ink bg-sun px-1.5 font-display text-sm text-inkdeep">3</span> Terminou? <strong className="text-stopred">STOP!</strong> (ou espere o tempo acabar).</li>
+                <li><span className="mr-1.5 rounded-md border-2 border-ink bg-sun px-1.5 font-display text-sm text-inkdeep">4</span> Palavra só sua: <strong>100</strong> · repetida: <strong>50</strong> · em branco: <strong>0</strong>.</li>
+              </ol>
+              <div className="rounded-xl border-3 border-ink bg-milk p-3 shadow-[3px_4px_0_rgba(37,49,110,0.15)]">
+                <p className="text-center font-hand text-sm font-bold text-stopred">folha de exemplo · letra A</p>
+                {CARDS.map((c, i) => (
+                  <div key={c.cat} className="anim-rise flex items-baseline justify-between gap-3 border-b-2 border-dashed border-lineblue px-1 py-1 last:border-0" style={{ animationDelay: `${i * 90}ms` }}>
+                    <span className="font-hand text-[13px] font-bold text-ink/50">{c.cat}</span>
+                    <span className="font-hand text-[19px] font-bold text-ink">{c.word}</span>
                   </div>
                 ))}
               </div>
-            )}
-          </section>
-
-          {/* folha de exemplo */}
-          <section className="anim-rise relative hidden justify-self-center lg:block" style={{ animationDelay: "150ms" }}>
-            <div
-              className="sheet relative w-[400px] rotate-2 p-6 transition-transform duration-300 hover:rotate-0"
-              style={{ boxShadow: "10px 12px 0 rgba(37,49,110,0.14)" }}
-            >
-              <div className="paper-lines rounded-md">
-                <div className="flex items-center justify-between border-b-3 border-ink/80 pb-3">
-                  <div className="font-hand text-lg font-bold text-stopred">rodada 1 — valendo!</div>
-                  <LetterTile letter="M" size="md" color="bg-stopred" className="rotate-6 !text-milk" />
-                </div>
-
-                {[
-                  ["Nome", "Marina", "100", "text-leaf"],
-                  ["Animal", "macaco", "50", "text-[#b98a00]"],
-                  ["Fruta", "maçã", "100", "text-leaf"],
-                  ["CEP", "Manaus", "100", "text-leaf"],
-                  ["Coisa", "mochila", "50", "text-[#b98a00]"],
-                  ["Comida", "moqueca", "100", "text-leaf"],
-                ].map(([cat, word, pts, color], i) => (
-                  <div
-                    key={cat}
-                    className="anim-rise flex h-14 items-center gap-3 border-b-2 border-dashed border-lineblue px-1"
-                    style={{ animationDelay: `${400 + i * 120}ms` }}
-                  >
-                    <span className="w-24 shrink-0 font-hand text-[15px] font-bold text-stopred">{cat}</span>
-                    <span className="flex-1 truncate font-hand text-xl">{word}</span>
-                    <span className={`font-display text-lg ${color}`}>{pts}</span>
-                  </div>
-                ))}
-
-                <div className="anim-pop mt-4 flex items-center justify-between" style={{ animationDelay: "1.3s" }}>
-                  <span className="font-hand text-lg text-ink/60">total da rodada</span>
-                  <span className="rounded-lg border-3 border-ink bg-leaf px-3 py-1 font-display text-2xl text-milk shadow-[3px_3px_0_rgba(22,30,77,0.35)]">
-                    500
-                  </span>
-                </div>
-              </div>
-
-              <div className="absolute -right-14 top-24 w-32 rotate-12 text-center">
-                <Arrow className="mx-auto h-14 w-14 -scale-x-100 text-stopred" />
-                <p className="font-hand text-[15px] font-bold leading-tight text-stopred">
-                  bateu na mesa,<br />parou geral!
-                </p>
-              </div>
-              <div className="absolute -left-10 -top-6 rotate-[-10deg]">
-                <span className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-stopred bg-stopred font-display text-[13px] tracking-widest text-milk shadow-[4px_5px_0_rgba(22,30,77,0.3)]">
-                  STOP
-                </span>
-              </div>
-              <Squiggle className="absolute -bottom-8 left-10 h-8 w-32 text-sea/50" />
             </div>
-          </section>
-        </main>
+          </div>
+        )}
 
-        <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink/50">
-          <span className="flex items-center gap-1.5">
-            <IconBolt size={14} className="text-sun" />
-            funciona offline, no seu navegador — zero cadastro
-          </span>
-          <span className="flex items-center gap-1.5">
-            <IconCheck size={14} className="text-leaf" />
-            12 categorias · robôs com 3 níveis · placar clássico 100/50/0
-          </span>
-        </footer>
-      </div>
+        <div className="anim-rise mt-auto flex items-center gap-2 pt-8 text-sm text-ink/40" style={{ animationDelay: "480ms" }}>
+          <IconCrown size={14} />
+          <p>quem somar mais pontos nas rodadas leva a coroa</p>
+          <Star className="h-4 w-4 text-sun" />
+        </div>
+      </main>
     </div>
   );
 }

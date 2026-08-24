@@ -13,6 +13,8 @@ export default function RoundResults({
   totals,
   isLast,
   onNext,
+  canAdvance = true,
+  waitingText,
 }: {
   outcome: RoundOutcome;
   players: Player[];
@@ -20,6 +22,8 @@ export default function RoundResults({
   totals: Record<string, number>;
   isLast: boolean;
   onNext: () => void;
+  canAdvance?: boolean;
+  waitingText?: string;
 }) {
   const sorted = [...outcome.results].sort((a, b) => b.total - a.total);
   const best = sorted[0]?.total ?? 0;
@@ -137,17 +141,23 @@ export default function RoundResults({
         </div>
 
         <div className="anim-rise mt-8 flex flex-col items-center gap-2 pb-10" style={{ animationDelay: "500ms" }}>
-          <Btn color={isLast ? "sun" : "ink"} big onClick={() => { sfx.pop(); onNext(); }} className="text-xl">
-            {isLast ? (
-              <>
-                <IconCrown size={22} /> Ver o pódio final
-              </>
-            ) : (
-              <>
-                próxima letra <IconArrowRight size={20} />
-              </>
-            )}
-          </Btn>
+          {canAdvance ? (
+            <Btn color={isLast ? "sun" : "ink"} big onClick={() => { sfx.pop(); onNext(); }} className="text-xl">
+              {isLast ? (
+                <>
+                  <IconCrown size={22} /> Ver o pódio final
+                </>
+              ) : (
+                <>
+                  próxima letra <IconArrowRight size={20} />
+                </>
+              )}
+            </Btn>
+          ) : (
+            <p className="anim-blink rounded-xl border-3 border-ink/20 bg-milk px-5 py-3 font-display text-lg text-ink/60">
+              {waitingText ?? "aguardando…"}
+            </p>
+          )}
           <p className="font-hand text-base text-ink/50">
             {isLast ? "acabou a discussão — quem ganhou, ganhou" : "lá vamos nós de novo: a-de-do-nha!"}
           </p>

@@ -14,6 +14,9 @@ export default function MatchResults({
   onRematch,
   onSetup,
   onHome,
+  canRematch = true,
+  hideSetup = false,
+  waitingText,
 }: {
   players: Player[];
   totals: Record<string, number>;
@@ -21,6 +24,9 @@ export default function MatchResults({
   onRematch: () => void;
   onSetup: () => void;
   onHome: () => void;
+  canRematch?: boolean;
+  hideSetup?: boolean;
+  waitingText?: string;
 }) {
   useEffect(() => {
     sfx.tada();
@@ -106,16 +112,27 @@ export default function MatchResults({
           ))}
         </div>
 
-        <div className="anim-rise mt-9 flex flex-wrap justify-center gap-3 pb-10" style={{ animationDelay: "850ms" }}>
-          <Btn color="red" big onClick={() => { sfx.pop(); onRematch(); }} className="text-xl">
-            <IconBolt size={20} /> Revancha!
-          </Btn>
-          <Btn color="paper" big onClick={() => { sfx.click(); onSetup(); }} className="text-xl">
-            <IconSwap size={20} /> Mudar a mesa
-          </Btn>
-          <Btn color="ghost" big onClick={() => { sfx.click(); onHome(); }} className="text-xl">
-            <IconArrowLeft size={18} /> Início
-          </Btn>
+        <div className="anim-rise mt-9 flex flex-col items-center gap-3 pb-10" style={{ animationDelay: "850ms" }}>
+          {!canRematch && (
+            <p className="anim-blink rounded-xl border-3 border-ink/20 bg-milk px-5 py-3 font-display text-lg text-ink/60">
+              {waitingText ?? "aguardando…"}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-center gap-3">
+            {canRematch && (
+              <Btn color="red" big onClick={() => { sfx.pop(); onRematch(); }} className="text-xl">
+                <IconBolt size={20} /> Revancha!
+              </Btn>
+            )}
+            {!hideSetup && (
+              <Btn color="paper" big onClick={() => { sfx.click(); onSetup(); }} className="text-xl">
+                <IconSwap size={20} /> Mudar a mesa
+              </Btn>
+            )}
+            <Btn color="ghost" big onClick={() => { sfx.click(); onHome(); }} className="text-xl">
+              <IconArrowLeft size={18} /> Início
+            </Btn>
+          </div>
         </div>
       </div>
     </div>

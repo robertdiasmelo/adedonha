@@ -5,12 +5,9 @@ import LetterRitual from "./components/LetterRitual";
 import PlayScreen from "./components/PlayScreen";
 import RoundResults from "./components/RoundResults";
 import MatchResults from "./components/MatchResults";
-import {
-  DEFAULT_SETTINGS,
-  pickLetter,
-  scoreRound,
-  uid,
-} from "./game/logic";
+import OnlineHome from "./components/OnlineHome";
+import OnlineGame from "./components/OnlineGame";
+import { DEFAULT_SETTINGS, pickLetter, scoreRound, uid } from "./game/logic";
 import { setMuted as setAudioMuted, sfx } from "./game/audio";
 import {
   AnswerMap,
@@ -20,9 +17,11 @@ import {
   Screen,
   Settings,
 } from "./game/types";
+import { PLAYER_COLORS, Profile } from "./net/net";
 
 const LS_SETTINGS = "adedonha.settings.v1";
 const LS_MUTED = "adedonha.muted.v1";
+const LS_PROFILE = "adedonha.profile.v1";
 
 function loadSettings(): Settings {
   try {
@@ -39,9 +38,31 @@ function loadSettings(): Settings {
   return DEFAULT_SETTINGS;
 }
 
+function loadProfile(): Profile {
+  try {
+    const raw = localStorage.getItem(LS_PROFILE);
+    if (raw) {
+      const p = JSON.parse(raw) as Profile;
+      if (p && typeof p.name === "string" && typeof p.color === "string") return p;
+    }
+  } catch {
+    /* padrão */
+  }
+  return { name: "", color: PLAYER_COLORS[0] };
+}
+
+interface OnlineSession {
+  role: "host" | "guest";
+  code: string;
+  password: string;
+}
+
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreen] = useState<Screen | "onlineHome" | "online">("home");
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [profile, setProfile] = useState<Profile>(loadProfile);
+  const [onlineTab, setOnlineTab] = useState<"create" | "join">("create");
+  const [session, setSession] = useState<OnlineSession | null>(null);
   const [initialMode, setInitialMode] = useState<Mode>("solo");
   const [roundIndex, setRoundIndex] = useState(0);
   const [letter, setLetter] = useState("A");
@@ -73,10 +94,21 @@ export default function App() {
     }
   }, [settings]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_PROFILE, JSON.stringify(profile));
+    } catch {
+      /* ok */
+    }
+  }, [profile]);
+
   const players: Player[] = useMemo(
     () => [
-      ...settings.humans
-        .map((name, i) => ({ id: `h${i}`, name: name.trim() || `Jogador ${i + 1}`, kind: "human" as const })),
+      ...settings.humans.map((name, i) => ({
+        id: `h${i}`,
+        name: name.trim() || `Jogador ${i + 1}`,
+        kind: "human" as const,
+      })),
       ...settings.bots.map((b) => ({
         id: b.id,
         name: b.name,
@@ -87,24 +119,19 @@ export default function App() {
     [settings]
   );
 
-  const mode: Mode =
-    settings.humans.length === 1 && settings.bots.length >= 1 ? "solo" : "party";
-
-  /* ---------- fluxo ---------- */
+  /* ---------- fluxo local ---------- */
 
   const goToSetup = (m: Mode) => {
     setInitialMode(m);
     setSettings((s) => {
       const next = { ...s };
       if (m === "solo") {
-        next.humans = [s.humans[0]?.trim() || "Você"];
+        next.humans = [s.humans[0]?.trim() || profile.name.trim() || "Você"];
         if (next.bots.length === 0) {
           next.bots = [{ id: uid(), name: "Alê", difficulty: "medio" }];
         }
-      } else {
-        if (next.humans.length < 2) {
-          next.humans = ["Jogador 1", "Jogador 2"];
-        }
+      } else if (next.humans.length < 2) {
+        next.humans = ["Jogador 1", "Jogador 2"];
       }
       return next;
     });
@@ -116,17 +143,12 @@ export default function App() {
     setUsedLetters([first]);
     setLetter(first);
     setRoundIndex(0);
-    setTotals(
-      Object.fromEntries(players.map((p) => [p.id, 0]))
-    );
+    setTotals(Object.fromEntries(players.map((p) => [p.id, 0])));
     setOutcome(null);
     setScreen("ritual");
   };
 
-  const handlePlayFinish = (
-    answers: Record<string, AnswerMap>,
-    stoppedBy: string | null
-  ) => {
+  const handlePlayFinish = (answers: Record<string, AnswerMap>, stoppedBy: string | null) => {
     const results = scoreRound(players, answers, settings.categoryIds, letter);
     setOutcome({ letter, stoppedBy, results });
     setTotals((prev) => {
@@ -149,6 +171,18 @@ export default function App() {
     setScreen("ritual");
   };
 
+  /* ---------- fluxo online ---------- */
+
+  const openOnline = (tab: "create" | "join") => {
+    setOnlineTab(tab);
+    setScreen("onlineHome");
+  };
+
+  const startOnlineSession = (role: "host" | "guest", code: string, password: string) => {
+    setSession({ role, code, password });
+    setScreen("online");
+  };
+
   /* ---------- render ---------- */
 
   return (
@@ -156,8 +190,38 @@ export default function App() {
       {screen === "home" && (
         <HomeScreen
           onPlay={goToSetup}
+          onOnline={openOnline}
+          profile={profile}
           muted={muted}
           onToggleMute={() => setMutedState((m) => !m)}
+        />
+      )}
+
+      {screen === "onlineHome" && (
+        <OnlineHome
+          initialTab={onlineTab}
+          profile={profile}
+          onProfile={setProfile}
+          onCreate={(code, password) => startOnlineSession("host", code, password)}
+          onJoin={(code, password) => startOnlineSession("guest", code, password)}
+          onBack={() => {
+            sfx.click();
+            setScreen("home");
+          }}
+        />
+      )}
+
+      {screen === "online" && session && (
+        <OnlineGame
+          key={`${session.role}-${session.code}`}
+          role={session.role}
+          initialCode={session.code}
+          joinPassword={session.password}
+          profile={profile}
+          onExit={() => {
+            setSession(null);
+            setScreen("home");
+          }}
         />
       )}
 
@@ -198,7 +262,7 @@ export default function App() {
           settings={settings}
           letter={letter}
           roundIndex={roundIndex}
-          mode={mode}
+          mode={players.length === 1 || (settings.humans.length === 1 && settings.bots.length >= 1) ? "solo" : "party"}
           totals={totals}
           onFinish={handlePlayFinish}
           onQuit={() => setScreen("home")}
