@@ -14,6 +14,7 @@ import {
 import { sfx } from "../game/audio";
 import { Mode } from "../game/types";
 import { Profile } from "../net/net";
+import type { User } from "@supabase/supabase-js";
 
 const CARDS = [
   { cat: "Nome", word: "Aurora" },
@@ -30,12 +31,20 @@ export default function HomeScreen({
   profile,
   muted,
   onToggleMute,
+  authUser,
+  authConfigured,
+  authLoading,
+  onOpenAuth,
 }: {
   onPlay: (mode: Mode) => void;
   onOnline: (tab: "create" | "join") => void;
   profile: Profile;
   muted: boolean;
   onToggleMute: () => void;
+  authUser: User | null;
+  authConfigured: boolean;
+  authLoading: boolean;
+  onOpenAuth: () => void;
 }) {
   const [showGuide, setShowGuide] = useState(false);
 
@@ -43,17 +52,51 @@ export default function HomeScreen({
     <div className="relative flex min-h-screen flex-col overflow-hidden">
       <Ambient />
 
-      <header className="relative z-10 flex items-center justify-between px-5 py-4 md:px-10">
+      <header className="relative z-10 flex items-center justify-between gap-3 px-5 py-4 md:px-10">
         <span className="rounded-lg border-2 border-ink bg-sun px-2.5 py-1 font-display text-xs tracking-[0.25em] text-inkdeep">
           JOGO DO STOP
         </span>
-        <button
-          onClick={onToggleMute}
-          aria-label="alternar som"
-          className="btn-squish flex h-10 w-10 items-center justify-center rounded-xl border-3 border-ink bg-milk shadow-[3px_3px_0_rgba(37,49,110,0.25)]"
-        >
-          <IconSpeaker off={muted} size={18} />
-        </button>
+        <div className="flex items-center gap-2.5">
+          {authLoading ? (
+            <span className="font-hand text-sm font-bold text-ink/40">carregando…</span>
+          ) : authUser ? (
+            <button
+              onClick={onOpenAuth}
+              className="btn-squish flex items-center gap-2 rounded-xl border-3 border-ink bg-milk px-2.5 py-1.5 shadow-[3px_3px_0_rgba(37,49,110,0.25)]"
+              title="minha conta"
+            >
+              <span
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink font-display text-sm text-milk"
+                style={{ backgroundColor: profile.color }}
+              >
+                {(profile.name || "J")[0].toUpperCase()}
+              </span>
+              <span className="hidden font-display text-sm sm:block">{profile.name || "Jogador"}</span>
+            </button>
+          ) : authConfigured ? (
+            <button
+              onClick={onOpenAuth}
+              className="btn-squish rounded-xl border-3 border-ink bg-sea px-3.5 py-1.5 font-display text-sm text-milk shadow-[3px_3px_0_rgba(37,49,110,0.3)]"
+            >
+              Entrar
+            </button>
+          ) : (
+            <button
+              onClick={onOpenAuth}
+              className="btn-squish rounded-xl border-2 border-dashed border-ink/35 px-3 py-1.5 font-hand text-sm font-bold text-ink/55 hover:border-ink hover:text-ink"
+              title="conectar o Supabase para habilitar login"
+            >
+              Conectar Supabase
+            </button>
+          )}
+          <button
+            onClick={onToggleMute}
+            aria-label="alternar som"
+            className="btn-squish flex h-10 w-10 items-center justify-center rounded-xl border-3 border-ink bg-milk shadow-[3px_3px_0_rgba(37,49,110,0.25)]"
+          >
+            <IconSpeaker off={muted} size={18} />
+          </button>
+        </div>
       </header>
 
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-5 pb-10 pt-2 text-center md:px-8">

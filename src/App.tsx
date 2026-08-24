@@ -18,6 +18,8 @@ import {
   Settings,
 } from "./game/types";
 import { PLAYER_COLORS, Profile } from "./net/net";
+import { AuthProvider, useAuth } from "./lib/auth";
+import AuthScreen from "./components/AuthScreen";
 
 const LS_SETTINGS = "adedonha.settings.v1";
 const LS_MUTED = "adedonha.muted.v1";
@@ -57,8 +59,9 @@ interface OnlineSession {
   password: string;
 }
 
-export default function App() {
-  const [screen, setScreen] = useState<Screen | "onlineHome" | "online">("home");
+function Game() {
+  const auth = useAuth();
+  const [screen, setScreen] = useState<Screen | "onlineHome" | "online" | "auth">("home");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [onlineTab, setOnlineTab] = useState<"create" | "join">("create");
@@ -119,6 +122,14 @@ export default function App() {
     [settings]
   );
 
+  const effectiveProfile: Profile = useMemo(
+    () =>
+      auth.user && auth.profile
+        ? { name: auth.profile.display_name, color: auth.profile.color }
+        : profile,
+    [auth.user, auth.profile, profile]
+  );
+
   /* ---------- fluxo local ---------- */
 
   const goToSetup = (m: Mode) => {
@@ -126,7 +137,7 @@ export default function App() {
     setSettings((s) => {
       const next = { ...s };
       if (m === "solo") {
-        next.humans = [s.humans[0]?.trim() || profile.name.trim() || "Você"];
+        next.humans = [s.humans[0]?.trim() || effectiveProfile.name.trim() || "Você"];
         if (next.bots.length === 0) {
           next.bots = [{ id: uid(), name: "Alê", difficulty: "medio" }];
         }
@@ -191,17 +202,42 @@ export default function App() {
         <HomeScreen
           onPlay={goToSetup}
           onOnline={openOnline}
-          profile={profile}
+          profile={effectiveProfile}
           muted={muted}
           onToggleMute={() => setMutedState((m) => !m)}
+          authUser={auth.user}
+          authConfigured={auth.configured}
+          authLoading={auth.loading}
+          onOpenAuth={() => {
+            sfx.click();
+            setScreen("auth");
+          }}
+        />
+      )}
+
+      {screen === "auth" && (
+        <AuthScreen
+          onDone={() => {
+            sfx.pop();
+            setScreen("home");
+          }}
+          onBack={() => {
+            sfx.click();
+            setScreen("home");
+          }}
         />
       )}
 
       {screen === "onlineHome" && (
         <OnlineHome
           initialTab={onlineTab}
-          profile={profile}
+          profile={effectiveProfile}
           onProfile={setProfile}
+          locked={!!auth.user}
+          onOpenAccount={() => {
+            sfx.click();
+            setScreen("auth");
+          }}
           onCreate={(code, password) => startOnlineSession("host", code, password)}
           onJoin={(code, password) => startOnlineSession("guest", code, password)}
           onBack={() => {
@@ -217,7 +253,7 @@ export default function App() {
           role={session.role}
           initialCode={session.code}
           joinPassword={session.password}
-          profile={profile}
+          profile={effectiveProfile}
           onExit={() => {
             setSession(null);
             setScreen("home");
@@ -291,5 +327,13 @@ export default function App() {
         />
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Game />
+    </AuthProvider>
   );
 }

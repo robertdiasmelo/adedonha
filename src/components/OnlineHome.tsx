@@ -25,6 +25,8 @@ export default function OnlineHome({
   onCreate,
   onJoin,
   onBack,
+  locked = false,
+  onOpenAccount,
 }: {
   initialTab: "create" | "join";
   profile: Profile;
@@ -32,6 +34,8 @@ export default function OnlineHome({
   onCreate: (code: string, password: string) => void;
   onJoin: (code: string, password: string) => void;
   onBack: () => void;
+  locked?: boolean;
+  onOpenAccount?: () => void;
 }) {
   const [tab, setTab] = useState<"create" | "join">(initialTab);
   const [usePass, setUsePass] = useState(false);
@@ -69,7 +73,11 @@ export default function OnlineHome({
         {/* perfil */}
         <section className="anim-rise sticker mt-6 p-5" style={{ animationDelay: "130ms" }}>
           <h2 className="font-display text-xl">Seu nome na mesa</h2>
-          <p className="text-[13px] text-inksoft">fica salvo neste navegador — sua namorada cria o dela no aparelho dela.</p>
+          <p className="text-[13px] text-inksoft">
+            {locked
+              ? "você está logado — seu nome vem da sua conta."
+              : "fica salvo neste navegador — sua namorada cria o dela no aparelho dela."}
+          </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <span
               className="flex h-12 w-12 items-center justify-center rounded-full border-3 border-ink font-display text-xl text-milk"
@@ -80,27 +88,41 @@ export default function OnlineHome({
             <input
               value={profile.name}
               maxLength={14}
+              disabled={locked}
               onChange={(e) => onProfile({ ...profile, name: e.target.value })}
               placeholder="Como você se chama?"
-              className="h-12 min-w-0 flex-1 rounded-xl border-3 border-ink/25 bg-paper px-4 font-bold transition focus:border-ink focus:bg-milk"
+              className={`h-12 min-w-0 flex-1 rounded-xl border-3 px-4 font-bold transition ${
+                locked
+                  ? "cursor-not-allowed border-ink/15 bg-lineblue/40 text-ink/70"
+                  : "border-ink/25 bg-paper focus:border-ink focus:bg-milk"
+              }`}
             />
           </div>
           <div className="mt-3 flex gap-2">
             {PLAYER_COLORS.map((c) => (
               <button
                 key={c}
+                disabled={locked}
                 onClick={() => {
                   sfx.click();
                   onProfile({ ...profile, color: c });
                 }}
                 aria-label={`cor ${c}`}
-                className={`h-8 w-8 rounded-full border-3 transition-transform hover:scale-110 ${
-                  profile.color === c ? "border-ink scale-110" : "border-transparent"
-                }`}
+                className={`h-8 w-8 rounded-full border-3 transition-transform ${
+                  locked ? "opacity-40" : "hover:scale-110"
+                } ${profile.color === c ? "border-ink scale-110" : "border-transparent"}`}
                 style={{ backgroundColor: c }}
               />
             ))}
           </div>
+          {locked && onOpenAccount && (
+            <button
+              onClick={onOpenAccount}
+              className="mt-3 font-hand text-sm font-bold text-sea underline decoration-2 underline-offset-2 hover:text-ink"
+            >
+              mudar nome/cor na minha conta →
+            </button>
+          )}
         </section>
 
         {/* abas criar / entrar */}
