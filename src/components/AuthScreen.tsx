@@ -182,11 +182,17 @@ export default function AuthScreen({
                 conferindo sua sessão…
               </p>
             ) : confirmSent ? (
-              <div className="anim-pop flex flex-col items-center gap-3 py-6 text-center">
+              <div className="anim-pop flex flex-col items-center gap-3 py-5 text-center">
                 <IconBolt size={40} className="text-sun" />
                 <h3 className="font-display text-2xl">Quase lá!</h3>
                 <p className="font-hand text-base font-bold leading-snug text-ink/60">
-                  Mandamos um e-mail de confirmação para <strong>{email}</strong>. Abra ele e depois volte aqui para entrar.
+                  Mandamos um e-mail de confirmação para <strong>{email}</strong>. Clique no link dele
+                  — o jogo abre já logado. Depois é só voltar aqui e entrar.
+                </p>
+                <p className="max-w-sm rounded-xl border-2 border-dashed border-ink/25 bg-paper px-4 py-2.5 text-[13px] leading-snug text-ink/55">
+                  O link caiu numa página de <span className="font-mono text-[12px]">localhost</span> ou
+                  deu erro? É a configuração “Site URL” do Supabase (Authentication → URL Configuration).
+                  Aponte ela para o endereço do jogo — mas sem essa config o seu e-mail já fica confirmado igual.
                 </p>
                 <Btn color="ink" onClick={() => { setConfirmSent(false); setTab("login"); }}>
                   Já confirmei — entrar
