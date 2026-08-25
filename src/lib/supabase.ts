@@ -20,10 +20,14 @@ export function getStoredConfig(): SbConfig | null {
 }
 
 export function getConfig(): SbConfig | null {
-  const env = (import.meta as unknown as { env?: Record<string, string> }).env ?? {};
-  const envUrl = env.VITE_SUPABASE_URL;
-  const envKey = env.VITE_SUPABASE_ANON_KEY;
-  if (envUrl && envKey) return { url: envUrl, anonKey: envKey };
+  // Padrão canônico do Vite: estas duas linhas são substituídas no build pelas
+  // variáveis de ambiente (Vercel) — assim a config vale para TODO visitante.
+  const envUrl = import.meta.env.VITE_SUPABASE_URL;
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (envUrl && envKey) {
+    return { url: cleanSupabaseUrl(envUrl), anonKey: envKey.trim() };
+  }
+  // Fallback: configuração salva manualmente no navegador (modo "conectar").
   return getStoredConfig();
 }
 
