@@ -1,17 +1,43 @@
 import React, { useState } from "react";
 import { Ambient } from "./Doodles";
 import { Btn } from "./ui";
-import { IconArrowLeft, IconCheck, IconX } from "./Icons";
+import { IconArrowLeft, IconBolt, IconCheck, IconPencil, IconX } from "./Icons";
 import { sfx } from "../game/audio";
-import { clearConfig, getSupabase, resetClient, saveConfig } from "../lib/supabase";
+import {
+  diagnoseConnection,
+  DiagStep,
+  resetClient,
+  saveConfig,
+} from "../lib/supabase";
 import { SETUP_SQL, SETUP_STEPS } from "../lib/schema";
 
-type TestState =
-  | { kind: "idle" }
-  | { kind: "testing" }
-  | { kind: "ok" }
-  | { kind: "noTable" }
-  | { kind: "fail"; msg: string };
+function StepIcon({ status }: { status: DiagStep["status"] }) {
+  if (status === "pending")
+    return <span className="block h-2.5 w-2.5 rounded-full border-2 border-ink/25" />;
+  if (status === "running")
+    return (
+      <span className="anim-scribble text-sea">
+        <IconPencil size={17} />
+      </span>
+    );
+  if (status === "ok")
+    return (
+      <span className="anim-pop flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-leaf text-milk">
+        <IconCheck size={13} />
+      </span>
+    );
+  if (status === "warn")
+    return (
+      <span className="anim-pop flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-sun text-inkdeep">
+        <IconBolt size={13} />
+      </span>
+    );
+  return (
+    <span className="anim-pop flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-stopred text-milk">
+      <IconX size={13} />
+    </span>
+  );
+}
 
 export default function SupabaseSetup({
   onDone,
@@ -23,35 +49,34 @@ export default function SupabaseSetup({
   const [url, setUrl] = useState("");
   const [key, setKey] = useState("");
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [test, setTest] = useState<TestState>({ kind: "idle" });
+  const [diag, setDiag] = useState<DiagStep[] | null>(null);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<"idle" | "ok" | "noTable" | "fail">("idle");
   const [copied, setCopied] = useState(false);
 
-  const runTest = async () => {
+  const runDiag = async () => {
     sfx.click();
-    saveConfig(url, key);
+    setRunning(true);
+    setResult("idle");
+    setDiag(null);
+    const res = await diagnoseConnection(url, key, (steps) => {
+      setDiag(steps);
+      const active = steps.find((s) => s.status === "running");
+      if (active) sfx.tick(steps.indexOf(active));
+    });
+    saveConfig(res.url, res.key);
     resetClient();
-    setTest({ kind: "testing" });
-    const sb = getSupabase();
-    if (!sb) {
-      setTest({ kind: "fail", msg: "URL ou chave inválidas." });
-      return;
-    }
-    try {
-      const { data, error } = await sb.from("profiles").select("id").limit(1);
-      if (!error && Array.isArray(data)) {
-        setTest({ kind: "ok" });
-        sfx.fanfare();
-      } else {
-        const code = (error as { code?: string })?.code ?? "";
-        const msg = (error?.message ?? "").toLowerCase();
-        if (code === "42P01" || msg.includes("relation") || msg.includes("does not exist")) {
-          setTest({ kind: "noTable" });
-        } else {
-          setTest({ kind: "fail", msg: error?.message ?? "Não conectou." });
-        }
-      }
-    } catch {
-      setTest({ kind: "fail", msg: "Não conectou. Confira URL e chave." });
+    if (res.url !== url) setUrl(res.url);
+    setRunning(false);
+    if (res.ok) {
+      setResult("ok");
+      sfx.fanfare();
+    } else if (res.noTable) {
+      setResult("noTable");
+      sfx.buzz();
+    } else {
+      setResult("fail");
+      sfx.buzz();
     }
   };
 
@@ -66,7 +91,8 @@ export default function SupabaseSetup({
     }
   };
 
-  const canTest = url.trim().length > 8 && key.trim().length > 20;
+  const canRun = url.trim().length > 8 && key.trim().length > 20 && !running;
+  const failedStep = diag?.find((s) => s.status === "fail");
 
   return (
     <div className="relative flex min-h-screen items-start justify-center overflow-hidden px-5 py-8">
@@ -89,9 +115,19 @@ export default function SupabaseSetup({
 
           <ol className="mt-5 grid gap-3 md:grid-cols-2">
             {SETUP_STEPS.map((s, i) => (
-              <li key={s.title} className="anim-rise rounded-xl border-2 border-ink/15 bg-paper p-3" style={{ animationDelay: `${i * 90}ms` }}>
+              <li
+                key={s.title}
+                className={`anim-rise rounded-xl border-2 p-3 ${
+                  step === i ? "border-ink bg-sun/25" : "border-ink/15 bg-paper"
+                } ${i === 3 ? "md:col-span-2" : ""}`}
+                style={{ animationDelay: `${i * 90}ms` }}
+              >
                 <span className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-sun font-display text-sm">
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink font-display text-sm ${
+                      step === i ? "bg-ink text-milk" : "bg-sun"
+                    }`}
+                  >
                     {i + 1}
                   </span>
                   <span className="font-display text-base">{s.title}</span>
@@ -107,35 +143,83 @@ export default function SupabaseSetup({
                 <span className="mb-1 block font-display text-sm tracking-wide">Project URL</span>
                 <input
                   value={url}
+                  disabled={running}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="https://xxxx.supabase.co"
-                  className="h-12 w-full rounded-xl border-3 border-ink/25 bg-milk px-4 font-mono text-sm focus:border-ink"
+                  className="h-12 w-full rounded-xl border-3 border-ink/25 bg-milk px-4 font-mono text-sm focus:border-ink disabled:opacity-50"
                 />
               </label>
               <label className="block">
                 <span className="mb-1 block font-display text-sm tracking-wide">anon public key</span>
                 <input
                   value={key}
+                  disabled={running}
                   onChange={(e) => setKey(e.target.value)}
                   placeholder="eyJhbGciOi..."
-                  className="h-12 w-full rounded-xl border-3 border-ink/25 bg-milk px-4 font-mono text-sm focus:border-ink"
+                  className="h-12 w-full rounded-xl border-3 border-ink/25 bg-milk px-4 font-mono text-sm focus:border-ink disabled:opacity-50"
                 />
               </label>
 
-              {test.kind === "fail" && (
-                <p className="anim-shake flex items-center gap-2 rounded-xl border-2 border-stopred bg-stopred/10 px-4 py-2.5 text-sm font-bold text-stopred">
-                  <IconX size={16} /> {test.msg}
-                </p>
-              )}
-              {test.kind === "noTable" && (
-                <p className="anim-pop flex items-center gap-2 rounded-xl border-2 border-sun bg-sun/20 px-4 py-2.5 text-sm font-bold text-inkdeep">
-                  <IconCheck size={16} /> Conectou! Agora rode o SQL (passo 2) e volte aqui.
-                </p>
+              {/* checklist do diagnóstico */}
+              {diag && (
+                <div className="anim-rise overflow-hidden rounded-xl border-3 border-ink">
+                  {diag.map((s, i) => (
+                    <div
+                      key={s.id}
+                      className={`flex items-center gap-3 px-4 py-2.5 ${
+                        i !== diag.length - 1 ? "border-b-2 border-dashed border-lineblue" : ""
+                      } ${s.status === "fail" ? "bg-stopred/8" : s.status === "running" ? "bg-sea/8" : "bg-milk"}`}
+                    >
+                      <span className="w-6 shrink-0">
+                        <StepIcon status={s.status} />
+                      </span>
+                      <span
+                        className={`flex-1 font-bold ${
+                          s.status === "pending" ? "text-ink/35" : "text-ink"
+                        }`}
+                      >
+                        {s.label}
+                        {s.detail && (
+                          <span className="ml-2 break-all font-mono text-[12px] font-normal text-ink/50">
+                            {s.detail.length > 46 ? `${s.detail.slice(0, 46)}…` : s.detail}
+                          </span>
+                        )}
+                      </span>
+                      {s.status === "running" && (
+                        <span className="anim-blink font-hand text-sm font-bold text-sea">testando…</span>
+                      )}
+                    </div>
+                  ))}
+                  {failedStep?.hint && (
+                    <div className="anim-shake border-t-3 border-stopred bg-stopred/10 px-4 py-3">
+                      <p className="font-hand text-base font-bold leading-snug text-stopred">
+                        {failedStep.hint}
+                      </p>
+                    </div>
+                  )}
+                </div>
               )}
 
-              <Btn color="ink" big className="w-full" disabled={!canTest || test.kind === "testing"} onClick={runTest}>
-                {test.kind === "testing" ? "testando…" : "Salvar e testar conexão"}
-              </Btn>
+              {result === "ok" && (
+                <div className="anim-pop flex justify-center">
+                  <Btn color="leaf" big onClick={() => setStep(2)}>
+                    <IconCheck size={18} /> Conexão OK — continuar
+                  </Btn>
+                </div>
+              )}
+              {result === "noTable" && (
+                <div className="anim-pop flex justify-center">
+                  <Btn color="sun" big onClick={() => { sfx.click(); setStep(1); }}>
+                    <IconBolt size={17} /> ir para o passo 3 — rodar o SQL
+                  </Btn>
+                </div>
+              )}
+
+              {result !== "ok" && (
+                <Btn color="ink" big className="w-full" disabled={!canRun} onClick={runDiag}>
+                  {running ? "diagnosticando…" : diag ? "diagnosticar de novo" : "Salvar e diagnosticar conexão"}
+                </Btn>
+              )}
             </div>
           )}
 
@@ -156,10 +240,13 @@ export default function SupabaseSetup({
                 <Btn color="ghost" onClick={() => setStep(0)}>
                   <IconArrowLeft size={15} /> voltar
                 </Btn>
-                <Btn color="leaf" big className="flex-1" onClick={runTest}>
+                <Btn color="leaf" big className="flex-1" onClick={runDiag} disabled={running}>
                   <IconCheck size={18} /> Já rodei o SQL — testar de novo
                 </Btn>
               </div>
+              <p className="font-hand text-sm text-ink/45">
+                dica: o Run precisa terminar com “Success. No rows returned” — se der erro vermelho, me mande a mensagem.
+              </p>
             </div>
           )}
 
@@ -176,22 +263,6 @@ export default function SupabaseSetup({
               </div>
               <Btn color="red" big onClick={onDone}>
                 Ir para o login
-              </Btn>
-            </div>
-          )}
-
-          {test.kind === "ok" && step !== 2 && (
-            <div className="mt-5 flex justify-center">
-              <Btn color="leaf" big onClick={() => { sfx.fanfare(); setStep(2); }}>
-                <IconCheck size={18} /> Conexão OK — continuar
-              </Btn>
-            </div>
-          )}
-
-          {test.kind === "noTable" && step === 0 && (
-            <div className="mt-3 flex justify-center">
-              <Btn color="sun" onClick={() => { sfx.click(); setStep(1); }}>
-                ir para o passo 2 — rodar o SQL
               </Btn>
             </div>
           )}
