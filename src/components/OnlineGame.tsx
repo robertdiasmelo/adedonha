@@ -18,7 +18,10 @@ import { sfx } from "../game/audio";
 import { AnswerMap, Player, RoundOutcome, Settings } from "../game/types";
 import {
   formatCode,
+  ICE_CONFIG,
+  JOIN_TIMEOUT_MS,
   makeRoomCode,
+  MAX_JOIN_ATTEMPTS,
   NetMsg,
   NetPlayer,
   peerIdFor,
@@ -68,6 +71,8 @@ export default function OnlineGame({
   const [playStart, setPlayStart] = useState<number | null>(null);
   const [myId, setMyId] = useState(role === "host" ? "host" : "");
   const [confirmExit, setConfirmExit] = useState(false);
+  const [attempt, setAttempt] = useState(1);
+  const attemptTimerRef = useRef<number | null>(null);
 
   /* ----- refs (callbacks do PeerJS capturam o 1º render) ----- */
   const peerRef = useRef<Peer | null>(null);
@@ -97,15 +102,18 @@ export default function OnlineGame({
   const passwordRef = useRef(joinPassword.trim());
   const profileRef = useRef(profile);
 
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
+  // Sincroniza a ref IMEDIATAMENTE junto com o estado: os handlers de rede
+  // (PeerJS) leem phaseRef e não podem esperar o re-render do React.
+  const setPhaseBoth = (p: Phase) => {
+    phaseRef.current = p;
+    setPhase(p);
+  };
 
   const fail = (msg: string) => {
     if (failedRef.current) return;
     failedRef.current = true;
     setErrorMsg(msg);
-    setPhase("error");
+    setPhaseBoth("error");
     sfx.buzz();
   };
 
@@ -134,12 +142,12 @@ export default function OnlineGame({
     letterRef.current = l;
     setLetter(l);
     setPlayStart(null);
-    setPhase("ritual");
+    setPhaseBoth("ritual");
     sfx.pop();
   };
 
   const onRitualDone = () => {
-    setPhase("play");
+    setPhaseBoth("play");
     setPlayStart(performance.now());
   };
 
@@ -175,7 +183,7 @@ export default function OnlineGame({
     setOutcome(oc);
     setTotals(newTotals);
     broadcast({ t: "round-results", outcome: oc, totals: newTotals });
-    setPhase("results");
+    setPhaseBoth("results");
     sfx.whistle();
   };
 
@@ -190,12 +198,16 @@ export default function OnlineGame({
     endedRef.current = true;
     stoppedByRef.current = stoppedByName;
     setStoppedBy(stoppedByName);
-    setPhase("collecting");
+    setPhaseBoth("collecting");
     broadcast({ t: "round-end", stoppedBy: stoppedByName });
     sfx.stopSlam();
-    answersRef.current = { host: { ...myAnswersRef.current } };
+    // MERGE: preserva respostas de convidados que chegaram adiantadas
+    // (ex.: o relógio deles zerou alguns ms antes do seu).
+    answersRef.current = { ...answersRef.current, host: { ...myAnswersRef.current } };
     pendingRef.current = new Set(
-      playersRef.current.filter((p) => !p.host).map((p) => p.id)
+      playersRef.current
+        .filter((p) => !p.host && !(p.id in answersRef.current))
+        .map((p) => p.id)
     );
     finalizeTimer.current = window.setTimeout(finalizeRound, 1600);
     maybeFinalize();
@@ -213,7 +225,7 @@ export default function OnlineGame({
   const onNextRound = () => {
     if (roundIndexRef.current + 1 >= settingsRef.current.rounds) {
       broadcast({ t: "match-end", totals: totalsRef.current });
-      setPhase("podium");
+      setPhaseBoth("podium");
       return;
     }
     const l = pickLetter(settingsRef.current, usedLettersRef.current);
@@ -301,11 +313,16 @@ export default function OnlineGame({
       return;
     }
     if (msg.t === "answers") {
-      if (phaseRef.current === "collecting") {
+      // Aceita durante o jogo E durante a coleta: o relógio de cada navegador
+      // corre sozinho, então um convidado pode terminar antes do anfitrião.
+      // Idempotente: reenvios apenas sobrescrevem a mesma chave.
+      const ph = phaseRef.current;
+      if (ph === "play" || ph === "collecting") {
         answersRef.current[msg.playerId] = msg.answers;
         pendingRef.current.delete(msg.playerId);
         maybeFinalize();
       }
+      return;
     }
   };
 
@@ -326,10 +343,21 @@ export default function OnlineGame({
     let cancelled = false;
     const tryCode = (c: string) => {
       if (cancelled) return;
-      const peer = new Peer(peerIdFor(c), { debug: 0 });
+      const peer = new Peer(peerIdFor(c), { debug: 0, config: ICE_CONFIG });
       peerRef.current = peer;
       peer.on("open", () => {
-        if (!cancelled) setPhase("lobby");
+        if (!cancelled) setPhaseBoth("lobby");
+      });
+      peer.on("disconnected", () => {
+        // aba em segundo plano / troca de rede pode derrubar o socket de
+        // sinalização — sem ele, ninguém consegue entrar na sala
+        if (!cancelled && !peer.destroyed) {
+          try {
+            peer.reconnect();
+          } catch {
+            /* ok */
+          }
+        }
       });
       peer.on("error", (err) => {
         const t = (err as { type?: string }).type;
@@ -377,7 +405,7 @@ export default function OnlineGame({
         settingsRef.current = msg.settings;
         setSettings(msg.settings);
         setPlayersAll(msg.players);
-        setPhase("lobby");
+        setPhaseBoth("lobby");
         sfx.fanfare();
         break;
       case "join-deny":
@@ -395,13 +423,16 @@ export default function OnlineGame({
         setTotals(msg.totals);
         enterRound(msg.roundIndex, msg.letter);
         break;
-      case "round-end":
-        if (phaseRef.current === "play") {
+      case "round-end": {
+        const wasPlay = phaseRef.current === "play";
+        if (wasPlay || phaseRef.current === "collecting") {
           endedRef.current = true;
           stoppedByRef.current = msg.stoppedBy;
           setStoppedBy(msg.stoppedBy);
-          setPhase("collecting");
-          sfx.stopSlam();
+          setPhaseBoth("collecting");
+          if (wasPlay) sfx.stopSlam();
+          // (re)envia as respostas SEMPRE — idempotente no anfitrião.
+          // Cobre o caso de o envio anterior ter chegado cedo demais.
           sendToHost({
             t: "answers",
             playerId: myIdRef.current,
@@ -409,17 +440,18 @@ export default function OnlineGame({
           });
         }
         break;
+      }
       case "round-results":
         totalsRef.current = msg.totals;
         setTotals(msg.totals);
         setOutcome(msg.outcome);
-        setPhase("results");
+        setPhaseBoth("results");
         sfx.whistle();
         break;
       case "match-end":
         totalsRef.current = msg.totals;
         setTotals(msg.totals);
-        setPhase("podium");
+        setPhaseBoth("podium");
         break;
       default:
         break;
@@ -428,12 +460,50 @@ export default function OnlineGame({
 
   useEffect(() => {
     if (role !== "guest") return;
-    const peer = new Peer({ debug: 0 });
+    const peer = new Peer({ debug: 0, config: ICE_CONFIG });
     peerRef.current = peer;
-    peer.on("open", () => {
+
+    // A conexão direta entre navegadores às vezes falha na primeira tentativa
+    // (rede do celular, roteador, relay ocupado) — então tentamos de novo.
+    const attemptJoin = (n: number) => {
+      if (gotOkRef.current || failedRef.current || leavingRef.current) return;
+      setAttempt(n);
+      // fecha a tentativa anterior, se existir
+      try {
+        connRef.current?.close();
+      } catch {
+        /* ok */
+      }
       const conn = peer.connect(peerIdFor(codeRef.current), { reliable: true });
       connRef.current = conn;
+      let settled = false;
+      const settle = () => {
+        if (!settled) {
+          settled = true;
+          if (attemptTimerRef.current) window.clearTimeout(attemptTimerRef.current);
+        }
+      };
+      attemptTimerRef.current = window.setTimeout(() => {
+        if (gotOkRef.current || failedRef.current || leavingRef.current) return;
+        if (n < MAX_JOIN_ATTEMPTS) {
+          attemptJoin(n + 1);
+        } else {
+          fail(
+            "Tentamos 3 vezes e a conexão com a sala não abriu. Isso costuma ser a rede de um de vocês (roteador ou operadora) bloqueando a ligação. Dicas: o anfitrião precisa manter a aba do jogo aberta e visível; no celular, experimente trocar entre Wi-Fi e 4G/5G; e tentem de novo em instantes."
+          );
+        }
+      }, JOIN_TIMEOUT_MS);
       conn.on("open", () => {
+        settle();
+        if (gotOkRef.current) {
+          // já entrou por outra tentativa — descarta esta
+          try {
+            conn.close();
+          } catch {
+            /* ok */
+          }
+          return;
+        }
         safeSend((d) => conn.send(d), {
           t: "join",
           name: profileRef.current.name.trim() || "Sem nome",
@@ -441,27 +511,51 @@ export default function OnlineGame({
           password: passwordRef.current,
         });
       });
-      conn.on("data", (d) => guestOnData(d as NetMsg));
+      conn.on("data", (d) => {
+        settle();
+        guestOnData(d as NetMsg);
+      });
       conn.on("close", () => {
-        if (!leavingRef.current) {
-          fail(gotOkRef.current ? "O anfitrião fechou a sala (ou a conexão dele caiu)." : "A conexão com a sala caiu.");
+        if (leavingRef.current || failedRef.current) return;
+        if (gotOkRef.current) {
+          fail("O anfitrião fechou a sala (ou a conexão dele caiu).");
+          return;
+        }
+        // caiu antes de entrar: próxima tentativa
+        if (conn === connRef.current && n < MAX_JOIN_ATTEMPTS) {
+          attemptJoin(n + 1);
         }
       });
+      conn.on("error", () => {
+        /* o evento "close" vem em seguida e dispara a nova tentativa */
+      });
+    };
+
+    peer.on("open", () => attemptJoin(1));
+    peer.on("disconnected", () => {
+      if (!leavingRef.current && !peer.destroyed) {
+        try {
+          peer.reconnect();
+        } catch {
+          /* ok */
+        }
+      }
     });
     peer.on("error", (err) => {
       const t = (err as { type?: string }).type;
       if (t === "peer-unavailable") {
-        fail("Sala não encontrada. Confira o código com quem criou — e veja se a pessoa está com o jogo aberto.");
+        fail(
+          "Sala não encontrada. Confira o código com quem criou — e a pessoa precisa estar com o jogo aberto, parada na tela da sala."
+        );
+      } else if (t === "disconnected" || t === "socket-error" || t === "socket-closed") {
+        // recuperável: o evento "disconnected" já tenta reconectar
       } else {
         fail(`Erro de conexão (${t ?? "desconhecido"}). Tente de novo.`);
       }
     });
-    joinTimer.current = window.setTimeout(() => {
-      if (!gotOkRef.current) fail("A sala não respondeu. O anfitrião precisa estar com o jogo aberto neste momento.");
-    }, 10000);
     return () => {
       leavingRef.current = true;
-      if (joinTimer.current) window.clearTimeout(joinTimer.current);
+      if (attemptTimerRef.current) window.clearTimeout(attemptTimerRef.current);
       peerRef.current?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -471,9 +565,11 @@ export default function OnlineGame({
     if (phaseRef.current !== "play") return;
     endedRef.current = true;
     setStoppedBy("Você");
-    setPhase("collecting");
+    setPhaseBoth("collecting");
+    sfx.stopSlam();
     sendToHost({ t: "stop" });
-    // a folha congela agora — manda já as respostas
+    // a folha congela agora — manda já as respostas (o anfitrião aceita
+    // mesmo ainda "jogando", e o round-end fará um reenvio de segurança)
     sendToHost({
       t: "answers",
       playerId: myIdRef.current,
@@ -483,7 +579,8 @@ export default function OnlineGame({
 
   const guestTimeUp = () => {
     if (phaseRef.current !== "play") return;
-    setPhase("collecting");
+    endedRef.current = true;
+    setPhaseBoth("collecting");
     setStoppedBy(null);
     sendToHost({
       t: "answers",
@@ -530,7 +627,14 @@ export default function OnlineGame({
                 {role === "host" ? "Abrindo a sua sala…" : "Entrando na sala…"}
               </h2>
               <p className="anim-blink mt-2 font-hand text-lg font-bold text-ink/55">
-                conectando pela internet, segura aí
+                {role === "host"
+                  ? "conectando pela internet, segura aí"
+                  : attempt > 1
+                  ? `a rede é teimosa… tentativa ${attempt} de ${MAX_JOIN_ATTEMPTS}`
+                  : "conectando pela internet, segura aí"}
+              </p>
+              <p className="mt-1.5 text-[13px] text-ink/40">
+                quem criou a sala precisa estar com o jogo aberto e com a aba visível
               </p>
               <Btn color="ghost" className="mt-6" onClick={exit}>
                 <IconX size={15} /> cancelar

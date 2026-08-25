@@ -80,3 +80,39 @@ export function safeSend(send: (d: NetMsg) => void, msg: NetMsg) {
     /* conexão já era */
   }
 }
+
+/* ---------- servidores de conexão (WebRTC) ----------
+ * STUN: descobre o endereço público de cada navegador.
+ * TURN: retransmite os dados quando a rede bloqueia a conexão direta
+ *       (muito comum em 4G/5G e em alguns roteadores) — sem ele, a sala
+ *       "não responde" para quem está em certas redes.
+ * Credenciais públicas e gratuitas do OpenRelay Project (metered.ca).
+ */
+export const ICE_CONFIG = {
+  iceServers: [
+    {
+      urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"],
+    },
+    {
+      urls: [
+        "turn:openrelay.metered.ca:80",
+        "turn:openrelay.metered.ca:443?transport=tcp",
+        "turns:openrelay.metered.ca:443",
+      ],
+      username: "openrelayproject",
+      credential: "openrelayproject",
+    },
+    {
+      urls: [
+        "turn:0.peerjs.com:3478",
+        "turn:0.peerjs.com:443?transport=tcp",
+      ],
+      username: "peerjs",
+      credential: "peerjsp",
+    },
+  ],
+  sdpSemantics: "unified-plan",
+} as const;
+
+export const MAX_JOIN_ATTEMPTS = 3;
+export const JOIN_TIMEOUT_MS = 8000;
