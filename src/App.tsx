@@ -160,7 +160,7 @@ function Game() {
   };
 
   const handlePlayFinish = (answers: Record<string, AnswerMap>, stoppedBy: string | null) => {
-    const results = scoreRound(players, answers, settings.categoryIds, letter);
+    const results = scoreRound(players, answers, settings, letter);
     setOutcome({ letter, stoppedBy, results });
     setTotals((prev) => {
       const next = { ...prev };

@@ -283,6 +283,12 @@ export default function SetupScreen({
                 label="Letra não repete"
                 hint="cada rodada sorteia uma letra nova"
               />
+              <Toggle
+                on={settings.minThree}
+                onChange={(v) => set({ minThree: v })}
+                label="Mínimo de 3 letras"
+                hint="bloqueia respostas tipo “D”, “De”, “di”"
+              />
             </div>
           </section>
         </div>

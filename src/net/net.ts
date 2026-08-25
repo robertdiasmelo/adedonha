@@ -46,6 +46,11 @@ export type NetMsg =
   | { t: "round-end"; stoppedBy: string | null }
   | { t: "answers"; playerId: string; answers: AnswerMap }
   | { t: "round-results"; outcome: RoundOutcome; totals: Totals }
+  /* apuração: contestação e votação de palavras (anfitrião agrega) */
+  | { t: "challenge"; cellKey: string } // cellKey = `${playerId}|${categoryId}`
+  | { t: "challenge-open"; cellKey: string; byName: string }
+  | { t: "vote"; cellKey: string; worthIt: boolean }
+  | { t: "verdict"; cellKey: string; upheld: boolean; totals: Totals }
   | { t: "match-end"; totals: Totals };
 
 /* ---------- códigos de sala ---------- */

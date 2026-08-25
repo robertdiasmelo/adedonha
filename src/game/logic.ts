@@ -34,6 +34,13 @@ export function matchesLetter(word: string, letter: string): boolean {
   return w.length > 0 && l.length > 0 && w[0] === l[0];
 }
 
+/** Validação da palavra: letra certa + piso mínimo de tamanho (anti-"D", "De", "di"). */
+export function isValidWord(raw: string, letter: string, settings: Settings): boolean {
+  if (!matchesLetter(raw, letter)) return false;
+  if (settings.minThree && normalize(raw).length < 3) return false;
+  return true;
+}
+
 export function letterPool(settings: Settings, used: string[]): string[] {
   let pool = [...ALPHABET];
   if (settings.excludeKwy) pool = pool.filter((l) => !["K", "W", "Y"].includes(l));
@@ -116,14 +123,15 @@ export function botAnswersAt(
 export function scoreRound(
   players: Player[],
   answers: Record<string, AnswerMap>,
-  categoryIds: string[],
+  settings: Settings,
   letter: string
 ): PlayerRoundResult[] {
+  const categoryIds = settings.categoryIds;
   const results: PlayerRoundResult[] = players.map((p) => {
     const cells: Record<string, CellResult> = {};
     for (const cid of categoryIds) {
       const raw = (answers[p.id]?.[cid] ?? "").trim();
-      const valid = raw.length > 0 && matchesLetter(raw, letter);
+      const valid = raw.length > 0 && isValidWord(raw, letter, settings);
       cells[cid] = { word: raw, valid, points: 0, dup: false };
     }
     return { playerId: p.id, cells, total: 0 };
@@ -162,4 +170,5 @@ export const DEFAULT_SETTINGS: Settings = {
   roundTime: 90,
   excludeKwy: true,
   noRepeat: true,
+  minThree: true,
 };

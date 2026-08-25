@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Ambient } from "./Doodles";
 import { CATEGORY_MAP } from "../game/categories";
-import { fmtClock, matchesLetter } from "../game/logic";
+import { fmtClock, isValidWord } from "../game/logic";
 import { sfx } from "../game/audio";
 import { AnswerMap, Settings } from "../game/types";
 import { NetPlayer } from "../net/net";
@@ -81,7 +81,7 @@ export default function OnlinePlay({
   const pct = Math.max(0, Math.min(1, remaining / timeLimitMs));
   const danger = remaining <= 10000 && !frozen;
   const doneCount = Object.values(answers).filter(
-    (v) => v.trim().length > 0 && matchesLetter(v, letter)
+    (v) => v.trim().length > 0 && isValidWord(v, letter, settings)
   ).length;
 
   return (
@@ -141,7 +141,7 @@ export default function OnlinePlay({
           {settings.categoryIds.map((cid, i) => {
             const cat = CATEGORY_MAP[cid];
             const value = answers[cid] ?? "";
-            const ok = value.trim().length > 0 && matchesLetter(value, letter);
+            const ok = value.trim().length > 0 && isValidWord(value, letter, settings);
             const bad = value.trim().length > 0 && !ok;
             return (
               <div

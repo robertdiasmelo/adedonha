@@ -90,6 +90,14 @@ export default function OnlineGame({
   const totalsRef = useRef<Totals>({});
   const stoppedByRef = useRef<string | null>(null);
   const answersRef = useRef<Record<string, AnswerMap>>({});
+  const outcomeRef = useRef<RoundOutcome | null>(null);
+  /* apuração: contestações abertas e vereditos */
+  const [challenges, setChallenges] = useState<
+    Record<string, { byName: string; votes: Record<string, boolean> }>
+  >({});
+  const [verdicts, setVerdicts] = useState<Record<string, boolean>>({});
+  const challengesRef = useRef(challenges);
+  const verdictsRef = useRef(verdicts);
   const pendingRef = useRef(new Set<string>());
   const endedRef = useRef(false);
   const usedLettersRef = useRef<string[]>([]);
@@ -121,9 +129,23 @@ export default function OnlineGame({
     connsRef.current.forEach((c) => safeSend((d) => c.send(d), msg));
   };
 
+  const sendToHost = (msg: NetMsg) => {
+    const c = connRef.current;
+    if (c) safeSend((d) => c.send(d), msg);
+  };
+
   const setPlayersAll = (next: NetPlayer[]) => {
     playersRef.current = next;
     setPlayers(next);
+  };
+
+  const setChallengesAll = (n: typeof challenges) => {
+    challengesRef.current = n;
+    setChallenges(n);
+  };
+  const setVerdictsAll = (n: typeof verdicts) => {
+    verdictsRef.current = n;
+    setVerdicts(n);
   };
 
   /* ================= fluxo compartilhado ================= */
@@ -131,6 +153,9 @@ export default function OnlineGame({
   const enterRound = (i: number, l: string) => {
     endedRef.current = false;
     answersRef.current = {};
+    outcomeRef.current = null;
+    setChallengesAll({});
+    setVerdictsAll({});
     pendingRef.current = new Set();
     myAnswersRef.current = {};
     setMyAnswers({});
@@ -167,7 +192,7 @@ export default function OnlineGame({
     const results = scoreRound(
       playersRef.current.map<Player>((p) => ({ id: p.id, name: p.name, kind: "human" })),
       answersRef.current,
-      settingsRef.current.categoryIds,
+      settingsRef.current,
       letterRef.current
     );
     const newTotals: Totals = { ...totalsRef.current };
@@ -180,11 +205,84 @@ export default function OnlineGame({
       stoppedBy: stoppedByRef.current,
       results,
     };
+    outcomeRef.current = oc;
     setOutcome(oc);
     setTotals(newTotals);
     broadcast({ t: "round-results", outcome: oc, totals: newTotals });
     setPhaseBoth("results");
     sfx.whistle();
+  };
+
+  /* ================= apuração (contestação + votação) ================= */
+
+  const cellPoints = (key: string): number => {
+    const [pid, cid] = key.split("|");
+    const cell = outcomeRef.current?.results.find((r) => r.playerId === pid)?.cells[cid];
+    return cell?.points ?? 0;
+  };
+
+  const openChallenge = (key: string, byName: string) => {
+    if (phaseRef.current !== "results") return;
+    if (verdictsRef.current[key] !== undefined) return;
+    if (challengesRef.current[key]) return;
+    if (cellPoints(key) <= 0) return; // nada a anular
+    setChallengesAll({
+      ...challengesRef.current,
+      [key]: { byName, votes: {} },
+    });
+    broadcast({ t: "challenge-open", cellKey: key, byName });
+    sfx.buzz();
+  };
+
+  const applyVerdict = (key: string, upheld: boolean) => {
+    setVerdictsAll({ ...verdictsRef.current, [key]: upheld });
+    const nextCh = { ...challengesRef.current };
+    delete nextCh[key];
+    setChallengesAll(nextCh);
+    const newTotals = { ...totalsRef.current };
+    if (!upheld) {
+      const [pid] = key.split("|");
+      newTotals[pid] = Math.max(0, (newTotals[pid] ?? 0) - cellPoints(key));
+    }
+    totalsRef.current = newTotals;
+    setTotals(newTotals);
+    broadcast({ t: "verdict", cellKey: key, upheld, totals: newTotals });
+    sfx.pop();
+  };
+
+  const checkResolve = (key: string) => {
+    const ch = challengesRef.current[key];
+    if (!ch) return;
+    const quorum = playersRef.current.length;
+    const votes = Object.values(ch.votes);
+    if (votes.length < quorum) return;
+    const worth = votes.filter(Boolean).length;
+    applyVerdict(key, worth * 2 >= quorum); // empate mantém a palavra
+  };
+
+  const castVote = (key: string, worthIt: boolean, voterId: string) => {
+    if (phaseRef.current !== "results") return;
+    const ch = challengesRef.current[key];
+    if (!ch || verdictsRef.current[key] !== undefined) return;
+    setChallengesAll({
+      ...challengesRef.current,
+      [key]: { ...ch, votes: { ...ch.votes, [voterId]: worthIt } },
+    });
+    checkResolve(key);
+  };
+
+  /* handlers de UI (valem para anfitrião e convidado) */
+  const uiChallenge = (key: string) => {
+    if (role === "host") {
+      const me = playersRef.current.find((p) => p.host);
+      openChallenge(key, me?.name ?? "Anfitrião");
+    } else {
+      sendToHost({ t: "challenge", cellKey: key });
+    }
+  };
+  const uiVote = (key: string, worthIt: boolean) => {
+    if (role === "host") castVote(key, worthIt, "host");
+    else sendToHost({ t: "vote", cellKey: key, worthIt });
   };
 
   const maybeFinalize = () => {
@@ -324,6 +422,15 @@ export default function OnlineGame({
       }
       return;
     }
+    if (msg.t === "challenge") {
+      const who = playersRef.current.find((p) => p.id === pid);
+      openChallenge(msg.cellKey, who?.name ?? "Alguém");
+      return;
+    }
+    if (msg.t === "vote") {
+      castVote(msg.cellKey, msg.worthIt, pid);
+      return;
+    }
   };
 
   const hostOnLeave = (conn: DataConnection) => {
@@ -336,6 +443,23 @@ export default function OnlineGame({
     broadcast({ t: "players", players: next });
     pendingRef.current.delete(pid);
     if (phaseRef.current === "collecting") maybeFinalize();
+    // apuração em andamento: remove o voto de quem saiu e reavalie o quórum
+    let changed = false;
+    const nch: typeof challengesRef.current = {};
+    for (const [k, ch] of Object.entries(challengesRef.current)) {
+      if (pid in ch.votes) {
+        changed = true;
+        const votes = { ...ch.votes };
+        delete votes[pid];
+        nch[k] = { ...ch, votes };
+      } else {
+        nch[k] = ch;
+      }
+    }
+    if (changed) {
+      setChallengesAll(nch);
+      Object.keys(nch).forEach(checkResolve);
+    }
   };
 
   useEffect(() => {
@@ -387,11 +511,6 @@ export default function OnlineGame({
   }, []);
 
   /* ================= GUEST ================= */
-
-  const sendToHost = (msg: NetMsg) => {
-    const c = connRef.current;
-    if (c) safeSend((d) => c.send(d), msg);
-  };
 
   const guestOnData = (msg: NetMsg) => {
     switch (msg.t) {
@@ -448,6 +567,28 @@ export default function OnlineGame({
         setPhaseBoth("results");
         sfx.whistle();
         break;
+      case "challenge-open":
+        if (
+          verdictsRef.current[msg.cellKey] === undefined &&
+          !challengesRef.current[msg.cellKey]
+        ) {
+          setChallengesAll({
+            ...challengesRef.current,
+            [msg.cellKey]: { byName: msg.byName, votes: {} },
+          });
+          sfx.buzz();
+        }
+        break;
+      case "verdict": {
+        setVerdictsAll({ ...verdictsRef.current, [msg.cellKey]: msg.upheld });
+        const nch = { ...challengesRef.current };
+        delete nch[msg.cellKey];
+        setChallengesAll(nch);
+        totalsRef.current = msg.totals;
+        setTotals(msg.totals);
+        sfx.pop();
+        break;
+      }
       case "match-end":
         totalsRef.current = msg.totals;
         setTotals(msg.totals);
@@ -761,6 +902,14 @@ export default function OnlineGame({
               canAdvance={role === "host"}
               waitingText={role !== "host" ? "aguardando o anfitrião sortear a próxima letra…" : undefined}
               onNext={onNextRound}
+              delib={{
+                myId,
+                playerCount: players.length,
+                challenges,
+                verdicts,
+                onChallenge: uiChallenge,
+                onVote: uiVote,
+              }}
             />
           </div>
         )}

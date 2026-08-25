@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_MAP } from "../game/categories";
-import { botAnswersAt, buildBotPlans, fmtClock, matchesLetter } from "../game/logic";
+import { botAnswersAt, buildBotPlans, fmtClock, isValidWord } from "../game/logic";
 import { sfx } from "../game/audio";
 import { AnswerMap, Mode, Player, Settings } from "../game/types";
 import { Btn, LetterTile } from "./ui";
@@ -284,7 +284,7 @@ export default function PlayScreen({
             {settings.categoryIds.map((cid, i) => {
               const cat = CATEGORY_MAP[cid];
               const value = current[cid] ?? "";
-              const ok = value.trim().length > 0 && matchesLetter(value, letter);
+              const ok = value.trim().length > 0 && isValidWord(value, letter, settings);
               const bad = value.trim().length > 0 && !ok;
               return (
                 <div

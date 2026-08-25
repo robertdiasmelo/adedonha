@@ -220,6 +220,12 @@ export default function Lobby({
             label="Letra não repete"
             hint="cada rodada sorteia letra nova"
           />
+          <Toggle
+            on={settings.minThree}
+            onChange={(v) => isHost && set({ minThree: v })}
+            label="Mínimo de 3 letras"
+            hint="bloqueia “D”, “De”, “di”…"
+          />
         </div>
       </section>
     </div>

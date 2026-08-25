@@ -30,6 +30,7 @@ export interface Settings {
   roundTime: number; // seconds (per player no modo passa-o-aparelho)
   excludeKwy: boolean;
   noRepeat: boolean;
+  minThree: boolean; // palavras com menos de 3 letras não valem
 }
 
 export interface BotEntryPlan {
