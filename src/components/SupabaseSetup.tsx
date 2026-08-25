@@ -4,6 +4,7 @@ import { Btn } from "./ui";
 import { IconArrowLeft, IconBolt, IconCheck, IconPencil, IconX } from "./Icons";
 import { sfx } from "../game/audio";
 import {
+  cleanSupabaseUrl,
   diagnoseConnection,
   DiagStep,
   resetClient,
@@ -145,6 +146,7 @@ export default function SupabaseSetup({
                   value={url}
                   disabled={running}
                   onChange={(e) => setUrl(e.target.value)}
+                  onBlur={() => setUrl((v) => cleanSupabaseUrl(v))}
                   placeholder="https://xxxx.supabase.co"
                   className="h-12 w-full rounded-xl border-3 border-ink/25 bg-milk px-4 font-mono text-sm focus:border-ink disabled:opacity-50"
                 />

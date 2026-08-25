@@ -29,7 +29,7 @@ export function getConfig(): SbConfig | null {
 
 export function saveConfig(url: string, anonKey: string) {
   try {
-    localStorage.setItem(LS_URL, url.trim());
+    localStorage.setItem(LS_URL, cleanSupabaseUrl(url));
     localStorage.setItem(LS_KEY, anonKey.trim());
   } catch {
     /* sem storage */
@@ -55,10 +55,11 @@ let clientFor = "";
 export function getSupabase(): SupabaseClient | null {
   const cfg = getConfig();
   if (!cfg) return null;
-  const tag = `${cfg.url}|${cfg.anonKey}`;
+  const url = cleanSupabaseUrl(cfg.url); // corrige até config antiga salva com caminho extra
+  const tag = `${url}|${cfg.anonKey}`;
   if (client && clientFor === tag) return client;
   try {
-    client = createClient(cfg.url, cfg.anonKey, {
+    client = createClient(url, cfg.anonKey, {
       auth: { persistSession: true, autoRefreshToken: true },
     });
     clientFor = tag;
@@ -75,11 +76,38 @@ export function resetClient() {
 
 /* ---------- diagnóstico passo a passo ---------- */
 
+/**
+ * Transforma qualquer coisa que o usuário colou numa URL limpa de projeto:
+ *  - "https://abcdef.supabase.co"                     → mantém
+ *  - "https://abcdef.supabase.co/dashboard/..."       → corta para a origem
+ *  - "https://supabase.com/dashboard/project/abcdef/" → converte para https://abcdef.supabase.co
+ *  - "  https://abcdef.supabase.co/  "                → limpa espaços e barra final
+ *  - "abcdef.supabase.co"                             → adiciona https://
+ */
+export function cleanSupabaseUrl(raw: string): string {
+  let t = raw.trim().replace(/\s+/g, "");
+  // URL do dashboard do supabase.com → extrai a referência do projeto
+  const dash = t.match(/supabase\.com\/dashboard\/project\/([a-zA-Z0-9-]+)/);
+  if (dash) return `https://${dash[1].toLowerCase()}.supabase.co`;
+  if (t && !/^https?:\/\//i.test(t)) t = `https://${t}`;
+  try {
+    const u = new URL(t);
+    if (/\.supabase\.co$/i.test(u.hostname)) {
+      return `${u.protocol}//${u.hostname}`;
+    }
+    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return t.replace(/\/+$/, "");
+  }
+}
+
 export function extractSupabaseUrl(raw: string): string {
-  const t = raw.trim();
-  const m = t.match(/https:\/\/[a-zA-Z0-9-]+\.supabase\.co/);
-  if (m) return m[0];
-  return t.replace(/\/+$/, "");
+  return cleanSupabaseUrl(raw);
+}
+
+/** true quando o que foi colado não era a URL limpa (avisamos que limpamos) */
+export function urlWasDirty(raw: string): boolean {
+  return cleanSupabaseUrl(raw) !== raw.trim().replace(/\s+/g, "");
 }
 
 export function jwtRole(key: string): string | null {
@@ -164,8 +192,15 @@ export async function diagnoseConnection(
   // 1 — URL
   set(0, { status: "running" });
   await wait(260);
+  const wasDirty = urlWasDirty(rawUrl);
   if (/^https:\/\/[a-zA-Z0-9-]+\.supabase\.co$/.test(url)) {
-    set(0, { status: "ok", detail: url });
+    set(0, {
+      status: "ok",
+      detail: url,
+      hint: wasDirty
+        ? "Limpei o que você colou automaticamente — usei só a parte do projeto."
+        : undefined,
+    });
   } else if (url.startsWith("https://")) {
     set(0, {
       status: "warn",

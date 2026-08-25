@@ -35,6 +35,8 @@ const Ctx = createContext<AuthCtx | null>(null);
 
 export function ptAuthError(msg: string): string {
   const m = msg.toLowerCase();
+  if (m.includes("invalid path specified"))
+    return "A URL do projeto está com um caminho extra. Use o botão “Conectar Supabase” e salve de novo a URL (ela é limpa automaticamente).";
   if (m.includes("invalid login credentials")) return "E-mail ou senha incorretos.";
   if (m.includes("already registered")) return "Este e-mail já tem uma conta. Tente entrar.";
   if (m.includes("at least 6")) return "A senha precisa ter pelo menos 6 caracteres.";
