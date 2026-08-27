@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import HomeScreen from "./components/HomeScreen";
 import SetupScreen from "./components/SetupScreen";
 import LetterRitual from "./components/LetterRitual";
@@ -6,7 +6,6 @@ import PlayScreen from "./components/PlayScreen";
 import RoundResults from "./components/RoundResults";
 import MatchResults from "./components/MatchResults";
 import OnlineHome from "./components/OnlineHome";
-import OnlineGame from "./components/OnlineGame";
 import { DEFAULT_SETTINGS, pickLetter, scoreRound, uid } from "./game/logic";
 import { setMuted as setAudioMuted, sfx } from "./game/audio";
 import {
@@ -19,7 +18,22 @@ import {
 } from "./game/types";
 import { PLAYER_COLORS, Profile } from "./net/net";
 import { AuthProvider, useAuth } from "./lib/auth";
-import AuthScreen from "./components/AuthScreen";
+
+/* Telas pesadas carregadas sob demanda (code-splitting):
+   OnlineGame puxa o peerjs e AuthScreen puxa o supabase-js — assim o
+   bundle inicial (home + modos locais) abre bem mais rápido. */
+const OnlineGame = lazy(() => import("./components/OnlineGame"));
+const AuthScreen = lazy(() => import("./components/AuthScreen"));
+
+function ScreenLoader() {
+  return (
+    <div className="flex min-h-screen items-center justify-center">
+      <p className="anim-blink font-display text-2xl tracking-wide text-ink/50">
+        abrindo a mesa…
+      </p>
+    </div>
+  );
+}
 
 const LS_SETTINGS = "adedonha.settings.v1";
 const LS_MUTED = "adedonha.muted.v1";
@@ -198,6 +212,7 @@ function Game() {
 
   return (
     <div className="min-h-screen font-body text-ink">
+      <Suspense fallback={<ScreenLoader />}>
       {screen === "home" && (
         <HomeScreen
           onPlay={goToSetup}
@@ -326,6 +341,7 @@ function Game() {
           onHome={() => setScreen("home")}
         />
       )}
+      </Suspense>
     </div>
   );
 }

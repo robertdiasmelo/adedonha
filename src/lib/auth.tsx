@@ -6,8 +6,13 @@ import React, {
   useState,
 } from "react";
 import type { User } from "@supabase/supabase-js";
-import { getSupabase, isConfigured, resetClient } from "./supabase";
+import { isConfigured } from "./supabaseConfig";
 import { PLAYER_COLORS } from "../net/net";
+
+/* O cliente pesado (supabase-js) é importado sob demanda, assim o bundle
+   inicial do jogo não carrega a biblioteca — só quem abre login/config. */
+let modPromise: Promise<typeof import("./supabase")> | null = null;
+const sbMod = () => (modPromise ??= import("./supabase"));
 
 export interface Profile {
   display_name: string;
@@ -65,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
 
   const loadProfile = useCallback(async (u: User) => {
+    const { getSupabase } = await sbMod();
     const sb = getSupabase();
     if (!sb) return;
     try {
@@ -94,34 +100,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const sb = getSupabase();
-    if (!sb) {
-      setLoading(false);
-      return;
-    }
     let alive = true;
+    let unsub: (() => void) | null = null;
     (async () => {
+      const { getSupabase } = await sbMod();
+      const sb = getSupabase();
+      if (!sb) {
+        if (alive) setLoading(false);
+        return;
+      }
       const { data } = await sb.auth.getSession();
       if (!alive) return;
       const u = data.session?.user ?? null;
       setUser(u);
       if (u) await loadProfile(u);
-      setLoading(false);
-    })();
-    const { data: sub } = sb.auth.onAuthStateChange((_evt, session) => {
       if (!alive) return;
-      const u = session?.user ?? null;
-      setUser(u);
-      if (u) void loadProfile(u);
-      else setProfile(null);
-    });
+      setLoading(false);
+      const { data: sub } = sb.auth.onAuthStateChange((_evt, session) => {
+        if (!alive) return;
+        const uu = session?.user ?? null;
+        setUser(uu);
+        if (uu) void loadProfile(uu);
+        else setProfile(null);
+      });
+      unsub = () => sub.subscription.unsubscribe();
+    })();
     return () => {
       alive = false;
-      sub.subscription.unsubscribe();
+      if (unsub) unsub();
     };
   }, [loadProfile, configured]);
 
   const signIn = useCallback(async (email: string, password: string) => {
+    const { getSupabase } = await sbMod();
     const sb = getSupabase();
     if (!sb) throw new Error("Supabase não configurado.");
     const { error } = await sb.auth.signInWithPassword({ email, password });
@@ -130,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback(
     async (email: string, password: string, displayName: string, color: string) => {
+      const { getSupabase } = await sbMod();
       const sb = getSupabase();
       if (!sb) throw new Error("Supabase não configurado.");
       const { data, error } = await sb.auth.signUp({
@@ -156,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const { getSupabase } = await sbMod();
     const sb = getSupabase();
     if (!sb) return;
     await sb.auth.signOut();
@@ -165,6 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateProfile = useCallback(
     async (patch: Partial<Profile>) => {
+      const { getSupabase } = await sbMod();
       const sb = getSupabase();
       if (!sb || !user) return;
       const next = { ...(profile ?? {}), ...patch } as Profile;
@@ -179,7 +193,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshConfigured = useCallback(() => {
-    resetClient();
+    // reseta o cliente em background (o módulo pode nem ter carregado ainda)
+    void sbMod().then((m) => m.resetClient());
     setConfigured(isConfigured());
   }, []);
 

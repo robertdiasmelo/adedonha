@@ -312,6 +312,8 @@ export default function OnlineGame({
   };
 
   const startMatch = () => {
+    // guard contra clique duplo: sem ele, dois round-starts sairiam
+    if (phaseRef.current !== "lobby") return;
     const l = pickLetter(settingsRef.current, []);
     usedLettersRef.current = [l];
     totalsRef.current = {};
@@ -321,6 +323,7 @@ export default function OnlineGame({
   };
 
   const onNextRound = () => {
+    if (phaseRef.current !== "results") return;
     if (roundIndexRef.current + 1 >= settingsRef.current.rounds) {
       broadcast({ t: "match-end", totals: totalsRef.current });
       setPhaseBoth("podium");
@@ -338,6 +341,7 @@ export default function OnlineGame({
   };
 
   const onRematch = () => {
+    if (phaseRef.current !== "podium") return;
     const l = pickLetter(settingsRef.current, []);
     usedLettersRef.current = [l];
     totalsRef.current = {};
@@ -470,7 +474,10 @@ export default function OnlineGame({
       const peer = new Peer(peerIdFor(c), { debug: 0, config: ICE_CONFIG });
       peerRef.current = peer;
       peer.on("open", () => {
-        if (!cancelled) setPhaseBoth("lobby");
+        // só vai ao lobby na abertura INICIAL. Um "open" disparado após uma
+        // reconexão do socket (queda breve de rede) não pode resetar a fase —
+        // senão uma partida em andamento seria destruída.
+        if (!cancelled && phaseRef.current === "connecting") setPhaseBoth("lobby");
       });
       peer.on("disconnected", () => {
         // aba em segundo plano / troca de rede pode derrubar o socket de
@@ -491,9 +498,12 @@ export default function OnlineGame({
           setCode(nc);
           peer.destroy();
           tryCode(nc);
-        } else if (!cancelled) {
+        } else if (!cancelled && phaseRef.current === "connecting") {
           fail(`Não deu para abrir a sala (${t ?? "erro de rede"}). Tente de novo em instantes.`);
         }
+        // Erros DEPOIS da sala aberta (socket-error, server-error…) não
+        // matam a partida: o handler "disconnected" reconecta o socket e as
+        // conexões diretas (WebRTC) com os jogadores seguem vivas.
       });
       peer.on("connection", (conn) => {
         conn.on("data", (d) => hostOnData(conn, d as NetMsg));
@@ -684,6 +694,11 @@ export default function OnlineGame({
     });
     peer.on("error", (err) => {
       const t = (err as { type?: string }).type;
+      if (gotOkRef.current) {
+        // já está na sala: erros de sinalização não derrubam a conexão de
+        // dados (WebRTC direto) — a partida continua.
+        return;
+      }
       if (t === "peer-unavailable") {
         fail(
           "Sala não encontrada. Confira o código com quem criou — e a pessoa precisa estar com o jogo aberto, parada na tela da sala."
